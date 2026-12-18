@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#111827"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><title>Stickman Duel 2P</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111827;color:#fff;font-family:system-ui,Arial;touch-action:none}
+#game{display:block;width:100vw;height:100dvh;background:linear-gradient(#172033,#263449 65%,#172033)}
+#hud{position:absolute;top:8px;left:0;width:100%;display:flex;justify-content:space-between;align-items:center;padding:0 12px;pointer-events:none;font-weight:800;text-shadow:0 2px 4px #000}
+.panel{width:38%;text-align:center}.bar{height:13px;border:2px solid white;border-radius:20px;background:#343b4a;overflow:hidden;margin-top:4px}.fill{height:100%;width:100%;background:#51d46d;transition:width .12s}
+#round{font-size:14px;text-align:center;min-width:60px}
+.controls{position:absolute;bottom:12px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 12px;align-items:end;pointer-events:none}
+.pad{display:flex;gap:7px;align-items:end;pointer-events:auto}.group{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:5px}
+button{border:2px solid #ffffff88;background:#ffffff24;color:white;border-radius:13px;font-size:20px;font-weight:900;width:48px;height:48px;touch-action:none;user-select:none;-webkit-user-select:none}
+button:active,.held{background:#ffffff66;transform:scale(.96)}
+.attack{width:62px;height:62px;border-radius:50%;background:#d34b4b88;font-size:14px}
+#p2 .attack{background:#397de088}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#070b13bb;text-align:center;padding:20px}
+.card{background:#182235;border:1px solid #ffffff33;border-radius:18px;padding:22px;max-width:420px;width:100%;box-shadow:0 12px 40px #0008}
+h1{margin:0 0 8px;font-size:28px}p{color:#cbd5e1;line-height:1.4}#start{width:auto;height:auto;border:0;background:#f3f4f6;color:#111827;padding:12px 24px;border-radius:12px;font-size:17px}
+@media (min-width:800px){button{width:58px;height:58px}.group{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px)}.attack{width:72px;height:72px}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="panel">PLAYER 1<div class="bar"><div id="hp1" class="fill"></div></div></div><div id="round">ROUND 1<br><small>FIRST TO 3</small></div><div class="panel">PLAYER 2<div class="bar"><div id="hp2" class="fill"></div></div></div></div>
+<div class="controls">
+ <div class="pad" id="p1"><div class="group">
+  <button data-key="p1left">◀</button><button data-key="p1jump">▲</button><button data-key="p1right">▶</button>
+  <span></span><button data-key="p1down">▼</button><span></span>
+ </div><button class="attack" data-key="p1attack">HIT</button></div>
+ <div class="pad" id="p2"><button class="attack" data-key="p2attack">HIT</button><div class="group">
+  <button data-key="p2left">◀</button><button data-key="p2jump">▲</button><button data-key="p2right">▶</button>
+  <span></span><button data-key="p2down">▼</button><span></span>
+ </div></div>
+</div>
+<div id="overlay"><div class="card"><h1>STICKMAN DUEL</h1><p>Two players. One phone. Hold the movement buttons and tap HIT to bonk your opponent out of the arena!</p><p>Player 1: left controls · Player 2: right controls</p><button id="start">START DUEL</button></div></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d');let W=0,H=0,ground=0,playing=false,round=1,score1=0,score2=0,roundOver=false,roundTimer=0;
+const keys={};const hp1=document.getElementById('hp1'),hp2=document.getElementById('hp2'),roundEl=document.getElementById('round'),overlay=document.getElementById('overlay');
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;ctx.setTransform(d,0,0,d,0,0);ground=H*.69}
+addEventListener('resize',resize);resize();
+const make=(x,dir)=>({x,y:ground-54,vx:0,vy:0,dir,hp:100,attack:0,cool:0,stun:0,hit:false,score:0});
+let a=make(W*.28,1),b=make(W*.72,-1);
+function reset(){a=make(W*.28,1);b=make(W*.72,-1);roundOver=false;roundTimer=0;updateHud()}
+function updateHud(){hp1.style.width=Math.max(0,a.hp)+'%';hp2.style.width=Math.max(0,b.hp)+'%';roundEl.innerHTML=`ROUND ${round}<br><small>${score1} - ${score2}</small>`}
+document.querySelectorAll('button[data-key]').forEach(btn=>{
+ const k=btn.dataset.key;
+ const down=e=>{e.preventDefault();keys[k]=true;btn.classList.add('held');try{btn.setPointerCapture(e.pointerId)}catch(_){}};
+ const up=e=>{e.preventDefault();keys[k]=false;btn.classList.remove('held')};
+ btn.addEventListener('pointerdown',down);btn.addEventListener('pointerup',up);btn.addEventListener('pointercancel',up);btn.addEventListener('lostpointercapture',up);
+});
+const keyMap={a:'p1left',d:'p1right',w:'p1jump',s:'p1down',f:'p1attack',ArrowLeft:'p2left',ArrowRight:'p2right',ArrowUp:'p2jump',ArrowDown:'p2down','/':'p2attack'};
+addEventListener('keydown',e=>{if(keyMap[e.key]){e.preventDefault();keys[keyMap[e.key]]=true}});addEventListener('keyup',e=>{if(keyMap[e.key])keys[keyMap[e.key]]=false});
+document.getElementById('start').onclick=()=>{overlay.style.display='none';playing=true;reset()};
+function fighter(p,opp,left,right,jump,attack){
+ if(p.stun>0){p.stun--;p.vx*=.94}else{
+  let move=(keys[right]?1:0)-(keys[left]?1:0);p.vx+=move*.65;p.vx*=.82;p.vx=Math.max(-5,Math.min(5,p.vx));
+  if(keys[jump]&&p.y>=ground-55)p.vy=-11;
+  if(keys[attack]&&p.cool<=0){p.attack=13;p.cool=35;p.hit=false}
+ }
+ if(p.cool>0)p.cool--;if(p.attack>0){p.attack--;if(!p.hit&&p.attack===8){let dx=opp.x-p.x;if(Math.abs(dx)<72&&Math.abs(opp.y-p.y)<75&&Math.sign(dx)===p.dir){opp.hp-=12;opp.stun=9;opp.vx=p.dir*7;opp.vy=-3;p.hit=true}}}
+ p.vy+=.48;p.x+=p.vx;p.y+=p.vy;if(p.y>ground-55){p.y=ground-55;p.vy=0}
+ p.x=Math.max(22,Math.min(W-22,p.x));p.dir=opp.x>p.x?1:-1;
+}
+function drawStick(p,color){
+ ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=color;ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';
+ const moving=Math.abs(p.vx)>.7, swing=Math.sin(Date.now()/90)*.45*(moving?1:.2);
+ ctx.beginPath();ctx.arc(0,-39,11,0,Math.PI*2);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(0,-27);ctx.lineTo(0,-3);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(-14+Math.sin(swing)*5,-10);ctx.moveTo(0,-22);ctx.lineTo(14-Math.sin(swing)*5,-10);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(-10+Math.sin(swing)*5,14);ctx.moveTo(0,-3);ctx.lineTo(10-Math.sin(swing)*5,14);ctx.stroke();
+ if(p.attack>0){ctx.strokeStyle='#ffd166';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(p.dir*42,-29);ctx.stroke();ctx.fillStyle='#fff2a8';ctx.beginPath();ctx.arc(p.dir*47,-30,5,0,7);ctx.fill()}
+ ctx.restore();
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#18243b');sky.addColorStop(1,'#35465b');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#253247';for(let i=0;i<10;i++){let x=i*W/9;ctx.fillRect(x,ground-75-(i%3)*18,3,75+(i%3)*18)}
+ ctx.fillStyle='#111827';ctx.fillRect(0,ground,W,H-ground);
+ ctx.fillStyle='#718096';ctx.fillRect(0,ground,W,5);
+ for(let i=0;i<W;i+=35){ctx.fillStyle='#ffffff12';ctx.fillRect(i,ground+12,18,2)}
+ drawStick(a,'#f5f5f5');drawStick(b,'#f5f5f5');
+}
+function loop(){
+ if(playing&&!roundOver){fighter(a,b,'p1left','p1right','p1jump','p1attack');fighter(b,a,'p2left','p2right','p2jump','p2attack');
+  if(a.hp<=0||b.hp<=0){roundOver=true;roundTimer=100;if(a.hp<=0)score2++;else score1++;updateHud()}
+  updateHud();
+ }else if(playing&&roundOver){roundTimer--;if(roundTimer<=0){if(score1>=3||score2>=3){overlay.style.display='flex';overlay.querySelector('h1').textContent=score1>score2?'PLAYER 1 WINS!':'PLAYER 2 WINS!';overlay.querySelector('p').textContent='Tap below to play another match.';document.getElementById('start').textContent='PLAY AGAIN';score1=0;score2=0;round=1;playing=false}else{round++;reset()}}}
+ draw();requestAnimationFrame(loop)
+}
+loop();
+})();
+</script><script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+</script></body></html>
